@@ -1,5 +1,25 @@
 # Claude Buddy
 
+> **This is a fork** of [SyedAliAsghar-512/claude-buddy](https://github.com/SyedAliAsghar-512/claude-buddy) with extra Touch Bar features for the Mac. Install it with:
+>
+> ```bash
+> git clone https://github.com/seniorchoi/claude-buddy.git && cd claude-buddy && ./install.sh --login
+> ```
+>
+> **What it adds**
+> - **A mascot per session**, each doing what its session is doing. Tap one for its title, model and effort; tap again to go back; hold it to jump to its app.
+> - **A color per session**, on its mascot and its iTerm2 tab.
+> - **A party when everything's done**: confetti and an orange border. Tap to dismiss.
+> - **Hold to talk** (the red dot, in place of the `/` page): holds Space for Claude Code's own voice dictation. Turn dictation on with `/voice hold`, and add `"autoSubmit": true` under `"voice"` in `~/.claude/settings.json` to send when you let go.
+> - **Spoken or typed requests** that Claude can't do itself: "change model to Opus", "set effort to high", "show usage", "init", "open a new Claude session in my-project" (iTerm2).
+> - **A + page** that opens new iTerm2 and Chrome tabs, apps, project folders, and a ☕️ `caffeinate` tab. Choose what's on it:
+>
+>   ```bash
+>   defaults write com.touchbarclaude.app launcherApps -array com.googlecode.iterm2 com.google.Chrome caffeinate '~/my-project'
+>   ```
+>
+> The spoken requests and + page folders need iTerm2 for new tabs. Tested on a 13" M1 MacBook Pro with macOS 26.
+
 **Claude Buddy** is a free, open-source companion app for **Claude Code** on Mac and Windows. A little Claude guy shows what Claude Code is doing, puts **every slash command one click away**, and keeps your **plan usage** in view.
 
 **On Mac and Windows.** It lives on the Touch Bar, at the top of the screen, or just above the Windows taskbar, and works with Claude Code in Terminal, VS Code and the Claude desktop app.

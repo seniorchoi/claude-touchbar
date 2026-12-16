@@ -54,6 +54,7 @@ final class StatusModel {
     private(set) var sessions: [Session] = []
     private var lastPoll = 0.0
     private var preview: (mood: Mood, until: Double)?
+    var isPreviewing: Bool { preview != nil }
     /// What a menu preview shows on top of the mood (activity, celebration, night...).
     struct PreviewExtras { var activity: Activity? = nil; var celebration: Celebration = .normal
         var night = false; var heavy = false; var workSecs: Double = 30 }
@@ -108,9 +109,17 @@ final class StatusModel {
         return sessions.filter { $0.state == "working" && now - $0.updated < Self.staleWorking }
     }
     var waiting: [Session] { sessions.filter { $0.state == "waiting" } }
+    /// When you last tapped the celebration away: whatever finished before then is just ready now.
+    private(set) var seenDone = 0.0
+    func dismissDone() {
+        seenDone = Date().timeIntervalSince1970
+        preview = nil
+        lastPoll = 0
+        tick()
+    }
     var done: [Session] {
         let now = Date().timeIntervalSince1970
-        return sessions.filter { $0.state == "done" && now - $0.since < Self.doneHold }
+        return sessions.filter { $0.state == "done" && $0.since > seenDone && now - $0.since < Self.doneHold }
     }
 
     private func computeMood() -> Mood {
@@ -419,6 +428,9 @@ final class MascotView: NSView {
     /// Tap with its position; return true when handled (then onTap is skipped).
     var onTapAt: ((CGPoint) -> Bool)?
     var onLongPress: (() -> Void)?
+    /// One mascot per session (full bar only).
+    private(set) lazy var crowd = Crowd(model: model)
+    private(set) var lastHold = CGPoint.zero
     private var swallowTap = false
     /// Full bar only: show model / context / usage instead of the status text.
     var detailsUntil: Double = 0
@@ -470,6 +482,7 @@ final class MascotView: NSView {
     @objc private func held(_ g: NSPressGestureRecognizer) {
         guard g.state == .began else { return }
         swallowTap = true
+        lastHold = g.location(in: self)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.swallowTap = false }
         onLongPress?()
     }
@@ -494,7 +507,11 @@ final class MascotView: NSView {
             // While Claude asks for permission, Yes / No take the right side; otherwise the status has it all.
             var left = bounds
             if model.mood == .waiting { left.size.width -= QuickGauges.width + 8 }
-            Renderer.draw(c, bounds: left, scene: model.scene(), compact: false)
+            if !crowd.draw(c, bounds: left) {
+                var sc = model.scene()
+                sc.tint = crowd.soleTint
+                Renderer.draw(c, bounds: left, scene: sc, compact: false)
+            }
             if model.mood == .waiting { QuickGauges.drawAnswerButtons(c, bounds: bounds) }
         }
     }
@@ -512,15 +529,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
     var fullView: MascotView!
     var statusItem: NSStatusItem!
 
-    // Pages: the mascot (status), "/" (slash commands) and stats, switched from the right of the bar.
-    enum Page: Int { case status, commands, stats }
+    // Pages: the mascot (status), "/" (slash commands), stats and "+" (apps and folders to open), switched from the right of the bar.
+    enum Page: Int { case status, commands, stats, apps }
     private(set) var page: Page = .status
     let pageHost = NSView()
     let commandsPage = CommandsPage(frame: .zero)
+    let appsPage = AppsPage(frame: .zero)
+    let mic = MicButton(frame: .zero)
+    let pushToTalk = PushToTalk()
+    let spokenCommands = SpokenCommands()
     let today = TodayStats()
     var statsView: StatsView!
     var nav: NSSegmentedControl!
-    static let navWidth: CGFloat = 100
+    /// The page switcher with the mic on top of it.
+    let navHost = NSView()
+    static let navWidth: CGFloat = 132
 
     /// Press Return after typing a command (off: it's typed and you press Return yourself).
     var runCommands: Bool {
@@ -591,12 +614,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         }
         fullView.onTap = { [weak self] in self?.model.activateFocusApp() }
         fullView.onTapAt = { [weak self] pt in self?.tappedStatus(at: pt) ?? false }
-        fullView.onLongPress = { [weak self] in self?.fullView.toggleDetails() }
+        // Hold: jump to that session's app. (Holding the Control Strip mascot still shows the details.)
+        fullView.onLongPress = { [weak self] in
+            guard let self else { return }
+            if let sid = self.fullView.crowd.session(at: self.fullView.lastHold.x) { self.model.activate(sessionId: sid) }
+            else { self.model.activateFocusApp() }
+        }
         setupPages()
 
         if useScreenTop {
             // No Touch Bar (or you'd rather see it on screen): the same pages live in the island instead.
-            island = Island(model: model, pageHost: pageHost, nav: nav, pageWidth: MascotView.fullWidth, navWidth: Self.navWidth)
+            island = Island(model: model, pageHost: pageHost, nav: navHost, pageWidth: MascotView.fullWidth, navWidth: Self.navWidth)
         } else {
             bar = NSTouchBar()
             bar.delegate = self
@@ -614,7 +642,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         model.onMoodChange = { [weak self] m in
             guard let self, !self.steppedAside else { return }
             if self.keepShowing || (self.autoShow && m != .idle) { self.showBar() }
-            if m == .waiting { self.setPage(.status) }   // Claude needs you: show that, whatever page is up
+            if m == .waiting { self.fullView.crowd.deselect(); self.setPage(.status) }   // Claude needs you: show that, whatever page is up
             self.island?.moodChanged(m)
             if m == .waiting, self.soundWaiting { NSSound(named: "Glass")?.play() }
             if m == .done, self.soundDone { NSSound(named: "Hero")?.play() }
@@ -705,13 +733,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
 
     private func frame() {
         model.tick()
+        SessionColors.shared.tick(model: model)
+        spokenCommands.tick(host: model.hostApp(sessionId:))
         if let island { island.tick() } else { checkScreenshot() }
         switch page {
         case .status: fullView.needsDisplay = true
         case .stats:
             today.refresh(ifOlderThan: 15)
             statsView.needsDisplay = true
-        case .commands: break
+        case .commands, .apps: break
         }
         trayView.needsDisplay = true
     }
@@ -721,10 +751,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
     private func setupPages() {
         statsView = StatsView(model: model, today: today)
         commandsPage.onPick = { [weak self] cmd in self?.send(cmd) }
+        appsPage.onOpen = { [weak self] in self?.setPage(.status) }   // back to what Claude is doing
         pageHost.translatesAutoresizingMaskIntoConstraints = false
         pageHost.widthAnchor.constraint(equalToConstant: MascotView.fullWidth).isActive = true
         pageHost.heightAnchor.constraint(equalToConstant: 30).isActive = true
-        for v in [fullView!, commandsPage, statsView!] as [NSView] {
+        for v in [fullView!, commandsPage, statsView!, appsPage] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
             pageHost.addSubview(v)
             NSLayoutConstraint.activate([
@@ -735,19 +766,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
             ])
         }
 
-        // Three pages: the mascot (status), "/" (slash commands) and stats.
-        nav = FirstClickSegmentedControl(labels: ["", "/", ""], trackingMode: .selectOne, target: self, action: #selector(navChanged(_:)))
+        // Three pages, the mascot (status), stats and "+" (apps), and a mic over the second segment.
+        nav = FirstClickSegmentedControl(labels: ["", "", "", "+"], trackingMode: .selectOne, target: self, action: #selector(navChanged(_:)))
         nav.setImage(Self.menuIcon(), forSegment: 0)
         if let chart = NSImage(systemSymbolName: "chart.bar.fill", accessibilityDescription: "Stats") {
             nav.setImage(chart, forSegment: 2)
         } else {
             nav.setLabel("Stats", forSegment: 2)
         }
-        nav.setLabel("/", forSegment: 1)
         nav.font = .systemFont(ofSize: 17, weight: .semibold)
-        for i in 0..<3 { nav.setWidth((Self.navWidth - 8) / 3, forSegment: i) }
-        nav.widthAnchor.constraint(equalToConstant: Self.navWidth).isActive = true
+        for i in 0..<4 { nav.setWidth((Self.navWidth - 8) / 4, forSegment: i) }
+        for v in [navHost, nav!, mic] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false }
+        navHost.addSubview(nav)
+        navHost.addSubview(mic)
+        NSLayoutConstraint.activate([
+            navHost.widthAnchor.constraint(equalToConstant: Self.navWidth),
+            navHost.heightAnchor.constraint(equalToConstant: 30),
+            nav.leadingAnchor.constraint(equalTo: navHost.leadingAnchor),
+            nav.trailingAnchor.constraint(equalTo: navHost.trailingAnchor),
+            nav.topAnchor.constraint(equalTo: navHost.topAnchor),
+            nav.bottomAnchor.constraint(equalTo: navHost.bottomAnchor),
+            mic.leadingAnchor.constraint(equalTo: nav.leadingAnchor, constant: Self.navWidth / 4),
+            mic.widthAnchor.constraint(equalToConstant: Self.navWidth / 4),
+            mic.topAnchor.constraint(equalTo: nav.topAnchor),
+            mic.bottomAnchor.constraint(equalTo: nav.bottomAnchor),
+        ])
+        mic.onPress = { [weak self] in self?.startTalking() ?? false }
+        mic.onRelease = { [weak self] in self?.pushToTalk.end() }
         setPage(.status)
+    }
+
+    /// Holds Space in the terminal running Claude Code: the one you're in, else the most recent session's.
+    private func startTalking() -> Bool {
+        guard KeyTyper.allowed else { KeyTyper.requestAccess(); return false }
+        // Space means something else to a permission prompt, and it may be the one in front.
+        guard model.mood != .waiting else { setPage(.status); NSSound.beep(); return false }
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let apps = model.sessions.sorted { $0.updated > $1.updated }.compactMap { s -> NSRunningApplication? in
+            let m = model.meta(s.id)
+            return m.count > 7 && m[7] == "cli" ? model.hostApp(sessionId: s.id) : nil
+        }
+        guard let app = apps.first(where: { $0.processIdentifier == front }) ?? apps.first else { NSSound.beep(); return false }
+        pushToTalk.begin(in: app)
+        return true
     }
 
     func setPage(_ p: Page) {
@@ -755,10 +816,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         fullView.isHidden = p != .status
         commandsPage.isHidden = p != .commands
         statsView.isHidden = p != .stats
+        appsPage.isHidden = p != .apps
         nav.selectedSegment = p.rawValue
         switch p {
         case .commands: loadCommands()
         case .stats: today.refresh(ifOlderThan: 5)
+        case .apps: appsPage.reload()
         case .status: break
         }
     }
@@ -853,7 +916,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         let item = NSCustomTouchBarItem(identifier: id)
         switch id {
         case mainId: item.view = pageHost
-        case navId: item.view = nav
+        case navId: item.view = navHost
         default: return nil
         }
         return item
@@ -1019,7 +1082,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
     /// Anywhere else (and at any other time) a tap jumps to the session.
     private func tappedStatus(at pt: CGPoint) -> Bool {
         let right = fullView.bounds.maxX
-        guard model.mood == .waiting, pt.x > right - QuickGauges.width - 8 else { return false }
+        guard model.mood == .waiting, pt.x > right - QuickGauges.width - 8 else {
+            if fullView.showingDetails { fullView.toggleDetails(); return true }
+            if model.mood == .done, fullView.crowd.selected == nil { model.dismissDone(); return true }
+            return fullView.crowd.tap(at: pt.x)
+        }
         answerPermission(approve: pt.x < right - QuickGauges.width / 2)
         return true
     }

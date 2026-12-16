@@ -2,7 +2,8 @@
 # Claude Buddy hook: records what each Claude Code session is doing.
 # Usage (from Claude Code hooks): claudebar-hook.sh idle|working|waiting|done|end
 # Writes ~/.claude/claudebar/sessions/<session_id> as: state since workStart updated tool
-# Must stay silent on stdout (UserPromptSubmit output would be added to the prompt).
+# Must stay silent on stdout (UserPromptSubmit output would be added to the prompt), except to hold back
+# a spoken "change model to ..." below.
 
 state="$1"
 dir="$HOME/.claude/claudebar/sessions"
@@ -86,6 +87,55 @@ fi
 if [ "$state" = "end" ]; then
   rm -f "$f" "$HOME/.claude/claudebar/meta/$sid" "$HOME/.claude/claudebar/events/$sid"
   exit 0
+fi
+
+# "Change model to Opus", "set effort to high": Claude can't do these itself, so hold the prompt back and leave
+# the slash command for the app to type. Only for a short prompt that asks for nothing else, in a terminal, and
+# only while the app is running and allowed to type. No tool name means this is UserPromptSubmit.
+root="$HOME/.claude/claudebar"
+if [ "$state" = "working" ] && [ -z "$tool" ] && [ "${CLAUDE_CODE_ENTRYPOINT:-}" = "cli" ] \
+   && kill -0 "$(cat "$root/can-type" 2>/dev/null)" 2>/dev/null; then
+  prompt=$(field prompt)
+  slash=""; ask=""
+  # Never a slash command, typed by you or by the app: holding back what the app just typed would loop forever.
+  case "$prompt" in [[:space:]]*|/*) own=1 ;; *) own="" ;; esac
+  if [ -z "$own" ] && [ "${#prompt}" -le 80 ] && [ "$(printf '%s' "$prompt" | wc -l)" -eq 0 ]; then
+    ask=$(printf '%s' "$prompt" | tr 'A-Z' 'a-z' | sed -E 's/,//g; s/[.!? ]+$//; s/^ +//; s/^((please|can you|could you|hey|okay|ok|claude|now) )+//; s/( please| now)+$//')
+    to=$(printf '%s' "$ask" | sed -nE 's/^(change|switch|set)( the| my| your)?( ai| claude)?( model)?( over| back)? to (claude )?(.*)$/\7/p' \
+      | sed -E 's/ model$//; s/ point /./; s/one/1/g; s/two/2/g; s/three/3/g; s/four/4/g; s/five/5/g; s/six/6/g; s/seven/7/g; s/eight/8/g; s/nine/9/g')
+    if printf '%s' "$to" | grep -qE '^(opus|sonnet|haiku|fable)$'; then
+      slash="/model $to"
+    elif printf '%s' "$to" | grep -qE '^(opus|sonnet|haiku|fable) [0-9](\.[0-9])?$'; then
+      slash="/model claude-$(printf '%s' "$to" | tr ' .' '--')"
+    else
+      to=$(printf '%s' "$ask" | sed -nE 's/^(change|switch|set)( the| my| your)?( thinking| model)? effort( level)? to (.*)$/\5/p')
+      case "$to" in
+        low|medium|high|max) slash="/effort $to" ;;
+        "extra high"|"x high"|x-high|xhigh) slash="/effort xhigh" ;;
+        maximum) slash="/effort max" ;;
+      esac
+      if [ -z "$slash" ]; then
+        case $(printf '%s' "$ask" | sed -E 's/^(show|open|check|see|view|run|do)( me)?( the| my)? //') in
+          usage|"plan usage"|"usage limits"|limits) slash="/usage" ;;
+          init|"init command"|initialize|"the init") slash="/init" ;;
+        esac
+      fi
+    fi
+  fi
+  # "Open a new claude session in my-project"
+  if [ -z "$slash" ] && [ -n "$ask" ]; then
+    case "$ask" in
+      open*|start*|launch*|create*|make*)
+        folder=$(/usr/bin/python3 -I "$HOME/.claude/claudebar/claudebar-folder.py" "$ask" "$cwd" 2>/dev/null)
+        case "$folder" in /*) slash="open $folder" ;; esac ;;
+    esac
+  fi
+  if [ -n "$slash" ]; then
+    mkdir -p "$root/typed" && printf '%s\n' "$slash" > "$root/typed/$sid"
+    said=$(printf '%s' "$slash" | sed 's/[\\"]/\\&/g')
+    printf '{"decision":"block","reason":"Claude Buddy: %s","hookSpecificOutput":{"hookEventName":"UserPromptSubmit","suppressOriginalPrompt":true}}\n' "$said"
+    exit 0
+  fi
 fi
 
 now=$(date +%s)

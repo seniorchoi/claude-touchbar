@@ -36,6 +36,7 @@ APP_PATH="$(cat build/installed-path)"
 mkdir -p "$HOOK_DIR"
 cp hooks/claudebar-hook.sh "$HOOK_DIR/claudebar-hook.sh"
 chmod +x "$HOOK_DIR/claudebar-hook.sh"
+cp hooks/claudebar-folder.py "$HOOK_DIR/claudebar-folder.py"
 cp hooks/claudebar-statusline.sh "$HOOK_DIR/claudebar-statusline.sh"
 chmod +x "$HOOK_DIR/claudebar-statusline.sh"
 
@@ -54,6 +55,8 @@ wanted = [
     ("PermissionRequest", "*", "waiting"),
     ("PostToolUseFailure", "*", "working"),
     ("Stop", None, "done"),
+    ("Interrupt", None, "idle"),      # Esc: Stop doesn't run, so without this it would say "working" for 20 minutes
+    ("StopFailure", None, "idle"),    # API errors
     ("SessionEnd", None, "end"),
 ]
 hooks = s.setdefault("hooks", {})
@@ -72,6 +75,12 @@ json.dump(s, open(p, "w"), indent=2)
 print("Hooks installed in", p)
 PY
 
+# Stop any running copy before starting the new one.
+launchctl unload "$AGENT" 2>/dev/null || true
+pkill -x ClaudeBuddy 2>/dev/null || true
+pkill -x TouchbarClaude 2>/dev/null || true   # the old name
+sleep 0.5
+
 if [ "$1" = "--login" ]; then
   mkdir -p "$HOME/Library/LaunchAgents"
   cat > "$AGENT" <<PLIST
@@ -83,13 +92,9 @@ if [ "$1" = "--login" ]; then
   <key>RunAtLoad</key><true/>
 </dict></plist>
 PLIST
-  launchctl unload "$AGENT" 2>/dev/null || true
-  launchctl load "$AGENT"
+  launchctl load "$AGENT"   # starts it now, too
   echo "Claude Buddy will start at login."
+else
+  open "$APP_PATH"
 fi
-
-pkill -x ClaudeBuddy 2>/dev/null || true
-pkill -x TouchbarClaude 2>/dev/null || true   # the old name
-sleep 0.5
-open "$APP_PATH"
 echo "Claude Buddy is running. Look at your Touch Bar, or the top of your screen."

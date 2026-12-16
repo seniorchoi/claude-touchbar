@@ -34,6 +34,7 @@ struct Scene {
     var heavy = false                        // context 80%+ full: the mascot sweats
     var night = false                        // late at night: idle becomes sleeping
     var celebration: Celebration = .normal   // done: what this turn achieved
+    var tint: CGColor?                       // its session's color
 }
 
 /// What Claude is doing, from the tool it is using.
@@ -87,7 +88,9 @@ private func rgb(_ v: UInt32) -> CGColor {
 }
 
 private enum C {
-    static let clay = rgb(0xD97757)
+    static let claude = rgb(0xD97757)
+    /// The mascot's color: Claude's own, or its session's while that one is drawn.
+    static var clay = claude
     static let eye = rgb(0x2A1B16)
     static let wood = rgb(0x8A5A3B)
     static let steel = rgb(0xA7AFB8)
@@ -399,18 +402,52 @@ private func viewTop(_ sc: Scene) -> CGFloat {
 enum Renderer {
     /// Draws the scene into `bounds` of a flipped view.
     static func draw(_ c: CGContext, bounds: CGRect, scene: Scene, compact: Bool) {
+        if !compact {
+            if scene.mood == .done { drawParty(c, bounds: bounds, t: scene.t) }
+            let s0 = bounds.height / G.viewUnits
+            drawText(scene, x: bounds.minX + 8 + 22 * s0 + 206 * s0 + 10, maxX: bounds.maxX - 6, bounds: bounds)
+        }
+        figure(c, bounds: bounds, clip: bounds, scene: scene, compact: compact)
+    }
+
+    /// Everything's done: a thick orange border, and confetti across the whole bar for the first 3 seconds or so
+    /// (the hook's times are in whole seconds, so `t` can start up to a second in).
+    static func drawParty(_ c: CGContext, bounds: CGRect, t: Double) {
+        let colors = [0xF2C14E, 0xE4574F, 0x8BD17C, 0x6A9BCC, 0xE8899B, 0xB388EB].map { rgb($0) }
+        c.saveGState()
+        c.clip(to: bounds)
+        let confetti = 3.5, fade = 0.5
+        c.setAlpha(CGFloat(min(1, max(0, (confetti - t) / fade))))
+        for i in 0..<(t < confetti ? 70 : 0) {
+            // Fixed per piece: where it falls, how fast, how it sways and spins.
+            func r(_ k: Double) -> Double { let v = sin(Double(i) * 12.9898 + k * 78.233) * 43758.5453; return v - v.rounded(.down) }
+            let fall = (t * (0.35 + 0.45 * r(1)) + r(2)).truncatingRemainder(dividingBy: 1)
+            let x = bounds.minX + CGFloat(r(3)) * bounds.width + CGFloat(sin(t * (2 + 2 * r(4)) + r(5) * 6.28)) * 5
+            let y = bounds.minY - 4 + CGFloat(fall) * (bounds.height + 8)
+            let w: CGFloat = 5, h = max(1, 3.5 * abs(CGFloat(cos(t * (4 + 4 * r(6)) + r(7) * 6.28))))   // turning over
+            c.setFillColor(colors[i % colors.count])
+            c.fill(CGRect(x: x - w / 2, y: y - h / 2, width: w, height: h))
+        }
+        c.setAlpha(1)
+        let pulse = 0.5 + 0.5 * cos(t * 2 * .pi / 1.2)
+        c.setStrokeColor(CGColor(srgbRed: 1, green: CGFloat(0.45 + 0.17 * pulse), blue: 0.1, alpha: 1))
+        c.setLineWidth(4)
+        c.addPath(CGPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), cornerWidth: 5, cornerHeight: 5, transform: nil))
+        c.strokePath()
+        c.restoreGState()
+    }
+
+    /// Just the mascot (and its props), at the left of `bounds`.
+    static func figure(_ c: CGContext, bounds: CGRect, clip: CGRect, scene: Scene, compact: Bool) {
         let s0 = bounds.height / G.viewUnits
         let top = viewTop(scene)
         let s = bounds.height / (G.ground + 3 - top)
         let keepCentre = G.body.midX * (s0 - s)     // zooming keeps the mascot centred where it was
         let x0: CGFloat = (compact ? bounds.minX + 2 + 10 * s0 : bounds.minX + 8 + 22 * s0) + keepCentre
-
-        if !compact {
-            drawText(scene, x: bounds.minX + 8 + 22 * s0 + 206 * s0 + 10, maxX: bounds.maxX - 6, bounds: bounds)
-        }
-
+        C.clay = scene.tint ?? C.claude
+        defer { C.clay = C.claude }
         c.saveGState()
-        c.clip(to: bounds)
+        c.clip(to: clip)
         c.translateBy(x: x0, y: bounds.minY - top * s)
         c.scaleBy(x: s, y: s)
         drawStage(c, scene, compact: compact)
@@ -780,7 +817,7 @@ enum Renderer {
 
     static var workingTitleWidth: CGFloat = 82
 
-    private static func drawText(_ sc: Scene, x: CGFloat, maxX: CGFloat, bounds: CGRect) {
+    static func drawText(_ sc: Scene, x: CGFloat, maxX: CGFloat, bounds: CGRect) {
         let title = NSAttributedString(string: sc.title, attributes: [
             .font: NSFont.systemFont(ofSize: 14, weight: .semibold),
             .foregroundColor: NSColor.white,
