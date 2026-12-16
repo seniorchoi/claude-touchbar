@@ -1,7 +1,7 @@
 #!/bin/sh
-# Builds Claude Buddy, installs the Claude Code hooks, and (optionally) starts it at login.
+# Builds Claude Touchbar, installs the Claude Code hooks, and (optionally) starts it at login.
 #   ./install.sh            build + hooks + launch
-#   ./install.sh --login    also start Claude Buddy automatically when you log in
+#   ./install.sh --login    also start Claude Touchbar automatically when you log in
 #   ./install.sh --uninstall
 set -e
 cd "$(dirname "$0")"
@@ -27,7 +27,7 @@ PY
   rm -rf "$HOOK_DIR"
   [ -f build/installed-path ] && rm -rf "$(cat build/installed-path)"
   rm -rf "/Applications/Touchbar Claude.app" "$HOME/Applications/Touchbar Claude.app"
-  echo "Claude Buddy removed."
+  echo "Claude Touchbar removed."
   exit 0
 fi
 
@@ -93,8 +93,8 @@ if [ "$1" = "--login" ]; then
 </dict></plist>
 PLIST
   launchctl load "$AGENT"   # starts it now, too
-  echo "Claude Buddy will start at login."
+  echo "Claude Touchbar will start at login."
 else
   open "$APP_PATH"
 fi
-echo "Claude Buddy is running. Look at your Touch Bar, or the top of your screen."
+echo "Claude Touchbar is running. Look at your Touch Bar, or the top of your screen."

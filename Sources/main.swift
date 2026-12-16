@@ -845,7 +845,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
     private func send(_ cmd: SlashCommand) {
         guard KeyTyper.allowed else {
             KeyTyper.requestAccess()
-            commandsPage.toast("Allow Claude Buddy in Settings → Privacy & Security → Accessibility, then tap again", seconds: 5)
+            commandsPage.toast("Allow Claude Touchbar in Settings → Privacy & Security → Accessibility, then tap again", seconds: 5)
             return
         }
         guard let app = model.commandTarget().app else {
@@ -885,7 +885,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
     // MARK: Touch Bar or top of screen
 
     var island: Island?
-    /// Show Claude Buddy at the top of the screen (the island) instead of on the Touch Bar.
+    /// Show Claude Touchbar at the top of the screen (the island) instead of on the Touch Bar.
     /// Always on for Macs without a Touch Bar.
     var useScreenTop: Bool {
         get { !Hardware.hasTouchBar || (UserDefaults.standard.object(forKey: "useScreenTop") as? Bool ?? false) }
@@ -938,8 +938,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         updateItem.isHidden = true
         menu.addItem(updateItem)
         menu.addItem(.separator())
-        menu.addItem(withTitle: useScreenTop ? "Show Claude Buddy" : "Show on Touch Bar", action: #selector(showBar), keyEquivalent: "").target = self
-        menu.addItem(withTitle: useScreenTop ? "Hide Claude Buddy" : "Hide from Touch Bar", action: #selector(hideBar), keyEquivalent: "").target = self
+        menu.addItem(withTitle: useScreenTop ? "Show Claude Touchbar" : "Show on Touch Bar", action: #selector(showBar), keyEquivalent: "").target = self
+        menu.addItem(withTitle: useScreenTop ? "Hide Claude Touchbar" : "Hide from Touch Bar", action: #selector(hideBar), keyEquivalent: "").target = self
         if Hardware.hasTouchBar {
             let top = menu.addItem(withTitle: "Show at top of screen instead", action: #selector(toggleScreenTop(_:)), keyEquivalent: "")
             top.target = self
@@ -980,7 +980,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         autoUpdateItem.state = updater.automatic ? .on : .off
         menu.addItem(autoUpdateItem)
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit Claude Buddy", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit Claude Touchbar", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.menu = menu
     }
 
@@ -993,15 +993,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
     // MARK: Updates
 
     let updater = Updater()
-    let updateItem = NSMenuItem(title: "Update Claude Buddy…", action: nil, keyEquivalent: "")
+    let updateItem = NSMenuItem(title: "Update Claude Touchbar…", action: nil, keyEquivalent: "")
     let autoUpdateItem = NSMenuItem(title: "Check for updates automatically", action: nil, keyEquivalent: "")
 
     private func refreshUpdateUI() {
         if updater.busy {
-            updateItem.title = "Updating Claude Buddy… (it restarts when ready)"
+            updateItem.title = "Updating Claude Touchbar… (it restarts when ready)"
             updateItem.isEnabled = false
         } else if case .available(let n) = updater.state {
-            updateItem.title = "Update Claude Buddy… (\(n) new change\(n == 1 ? "" : "s"))"
+            updateItem.title = "Update Claude Touchbar… (\(n) new change\(n == 1 ? "" : "s"))"
             updateItem.isEnabled = true
         }
         updateItem.isHidden = !(updater.available || updater.busy)
@@ -1012,7 +1012,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
     /// Asks first, then pulls the new version, rebuilds and restarts (install.sh does the restart).
     @objc private func updateNow() {
         let a = NSAlert()
-        a.messageText = "Update Claude Buddy?"
+        a.messageText = "Update Claude Touchbar?"
         a.informativeText = "It gets the latest version from GitHub (git pull), rebuilds it and restarts. That takes about a minute."
         a.addButton(withTitle: "Update")
         a.addButton(withTitle: "Not Now")
@@ -1021,7 +1021,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
         updater.update { [weak self] why in
             self?.refreshUpdateUI()
             let e = NSAlert()
-            e.messageText = "Claude Buddy couldn't update"
+            e.messageText = "Claude Touchbar couldn't update"
             e.informativeText = why + "\n\nThe full log is in ~/.claude/claudebar/update.log."
             NSApp.activate(ignoringOtherApps: true)
             e.runModal()
@@ -1036,7 +1036,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NS
             case .available: self.updateNow()
             case .upToDate:
                 let a = NSAlert()
-                a.messageText = "Claude Buddy is up to date"
+                a.messageText = "Claude Touchbar is up to date"
                 a.informativeText = self.updater.version.isEmpty ? "" : "You have the latest version (\(self.updater.version))."
                 NSApp.activate(ignoringOtherApps: true)
                 a.runModal()

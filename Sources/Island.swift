@@ -7,7 +7,7 @@ enum Hardware {
     static let hasTouchBar = ClaudePresence.processRunning(named: "TouchBarServer")
 }
 
-// MARK: - The island: Claude Buddy at the top of the screen
+// MARK: - The island: Claude Touchbar at the top of the screen
 //
 // For Macs without a Touch Bar (or anyone who'd rather have it on screen): a black pill at the top
 // centre that hugs the notch, or stands in for one. Collapsed it shows the mascot and a few characters

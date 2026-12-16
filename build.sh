@@ -1,9 +1,9 @@
 #!/bin/sh
-# Builds build/Claude Buddy.app (and copies it to /Applications)
+# Builds build/Claude Touchbar.app (and copies it to /Applications)
 set -e
 cd "$(dirname "$0")"
-APP="build/Claude Buddy.app"
-rm -rf "build/Touchbar Claude.app"   # the old name
+APP="build/Claude Touchbar.app"
+rm -rf "build/Touchbar Claude.app" "build/Claude Buddy.app"   # the old names
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
@@ -12,8 +12,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>CFBundleName</key><string>Claude Buddy</string>
-  <key>CFBundleDisplayName</key><string>Claude Buddy</string>
+  <key>CFBundleName</key><string>Claude Touchbar</string>
+  <key>CFBundleDisplayName</key><string>Claude Touchbar</string>
   <key>CFBundleIdentifier</key><string>com.touchbarclaude.app</string>
   <key>CFBundleExecutable</key><string>ClaudeBuddy</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -44,7 +44,7 @@ echo "Built $APP"
 # Accessibility list, and can be reopened after quitting. TOUCHBAR_INSTALL_DIR picks another folder.
 DIR="${TOUCHBAR_INSTALL_DIR:-/Applications}"
 [ -w "$DIR" ] || { DIR="$HOME/Applications"; mkdir -p "$DIR"; }
-DEST="$DIR/Claude Buddy.app"
-rm -rf "$DIR/Touchbar Claude.app"   # installed under its old name before
+DEST="$DIR/Claude Touchbar.app"
+rm -rf "$DIR/Touchbar Claude.app" "$DIR/Claude Buddy.app"   # installed under an old name before (same app ID)
 rm -rf "$DEST" && ditto "$APP" "$DEST" && echo "Installed $DEST"
 printf '%s\n' "$DEST" > build/installed-path

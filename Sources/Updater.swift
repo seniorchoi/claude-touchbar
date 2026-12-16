@@ -1,6 +1,6 @@
 import Cocoa
 
-/// Checks GitHub for a newer Claude Buddy and updates on request. On a Mac, Claude Buddy is built from a git
+/// Checks GitHub for a newer Claude Touchbar and updates on request. On a Mac, Claude Touchbar is built from a git
 /// checkout (the folder install.sh ran in, which build.sh records in Info.plist), so an update is
 /// `git pull` + `./install.sh`: the same as updating by hand. Only fast-forwards count, so a checkout with
 /// your own commits on it is never offered an update it can't apply cleanly.
@@ -69,7 +69,7 @@ final class Updater {
         return git(dir, "merge-base", "--is-ancestor", "HEAD", "@{u}").ok ? .available(behind: behind) : .upToDate
     }
 
-    /// Pulls and reinstalls. install.sh restarts Claude Buddy, so on success this app is replaced.
+    /// Pulls and reinstalls. install.sh restarts Claude Touchbar, so on success this app is replaced.
     func update(failed: @escaping (String) -> Void) {
         guard let source else { return }
         let log = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/claudebar/update.log").path

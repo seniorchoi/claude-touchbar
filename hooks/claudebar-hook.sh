@@ -1,5 +1,5 @@
 #!/bin/sh
-# Claude Buddy hook: records what each Claude Code session is doing.
+# Claude Touchbar hook: records what each Claude Code session is doing.
 # Usage (from Claude Code hooks): claudebar-hook.sh idle|working|waiting|done|end
 # Writes ~/.claude/claudebar/sessions/<session_id> as: state since workStart updated tool
 # Must stay silent on stdout (UserPromptSubmit output would be added to the prompt), except to hold back
@@ -133,7 +133,7 @@ if [ "$state" = "working" ] && [ -z "$tool" ] && [ "${CLAUDE_CODE_ENTRYPOINT:-}"
   if [ -n "$slash" ]; then
     mkdir -p "$root/typed" && printf '%s\n' "$slash" > "$root/typed/$sid"
     said=$(printf '%s' "$slash" | sed 's/[\\"]/\\&/g')
-    printf '{"decision":"block","reason":"Claude Buddy: %s","hookSpecificOutput":{"hookEventName":"UserPromptSubmit","suppressOriginalPrompt":true}}\n' "$said"
+    printf '{"decision":"block","reason":"Claude Touchbar: %s","hookSpecificOutput":{"hookEventName":"UserPromptSubmit","suppressOriginalPrompt":true}}\n' "$said"
     exit 0
   fi
 fi
